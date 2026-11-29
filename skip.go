@@ -2,7 +2,6 @@ package go2linq
 
 import (
 	"iter"
-	"slices"
 
 	"github.com/solsw/errorhelper"
 )
@@ -43,11 +42,14 @@ func SkipLast[Source any](source iter.Seq[Source], count int) (iter.Seq[Source],
 	if count <= 0 {
 		return source, nil
 	}
-	ss := slices.Collect(source)
-	if count >= len(ss) {
-		return Empty[Source](), nil
-	}
-	return slices.Values(ss[:len(ss)-count]), nil
+	return func(yield func(Source) bool) {
+		tail := tailBuffer[Source]{limit: count}
+		for s := range source {
+			if evicted, full := tail.push(s); full && !yield(evicted) {
+				return
+			}
+		}
+	}, nil
 }
 
 // [SkipWhile] bypasses elements in a sequence as long as a specified condition is true and then returns the remaining elements.

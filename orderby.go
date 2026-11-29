@@ -10,11 +10,13 @@ import (
 )
 
 func orderByLsPrim[Source any](source iter.Seq[Source], less func(Source, Source) bool) iter.Seq[Source] {
-	ss := slices.Collect(source)
-	sort.SliceStable(ss, func(i, j int) bool {
-		return less(ss[i], ss[j])
-	})
-	return slices.Values(ss)
+	return func(yield func(Source) bool) {
+		ss := slices.Collect(source)
+		sort.SliceStable(ss, func(i, j int) bool {
+			return less(ss[i], ss[j])
+		})
+		slices.Values(ss)(yield)
+	}
 }
 
 // [OrderBy] sorts the elements of a sequence in ascending order.

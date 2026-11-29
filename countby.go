@@ -8,7 +8,7 @@ import (
 )
 
 // [CountBy] returns the count of elements in the source sequence grouped by key.
-// Key values are compared using [reflect.DeepEqual]. 'source' is enumerated immediately.
+// Key values are compared using [reflect.DeepEqual]. Each iteration enumerates 'source' before yielding results.
 //
 // [CountBy]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.countby
 func CountBy[Source, Key any](source iter.Seq[Source], keySelector func(Source) Key) (iter.Seq[generichelper.Tuple2[Key, int]], error) {
@@ -16,7 +16,7 @@ func CountBy[Source, Key any](source iter.Seq[Source], keySelector func(Source) 
 }
 
 // [CountByEq] returns the count of elements in the source sequence grouped by key.
-// Key values are compared using 'keyEqual'. 'source' is enumerated immediately.
+// Key values are compared using 'keyEqual'. Each iteration enumerates 'source' before yielding results.
 //
 // [CountByEq]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.countby
 func CountByEq[Source, Key any](source iter.Seq[Source], keySelector func(Source) Key,

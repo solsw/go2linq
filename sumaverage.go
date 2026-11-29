@@ -2,6 +2,8 @@ package go2linq
 
 import (
 	"iter"
+	"math/big"
+	"reflect"
 
 	"github.com/solsw/errorhelper"
 	"golang.org/x/exp/constraints"
@@ -49,6 +51,7 @@ func SumSel[Source any, Result constraints.Integer | constraints.Float](source i
 }
 
 // [Average] computes the average of a sequence of [constraints.Integer] or [constraints.Float] values.
+// Integer averages are rounded to float64 after division. Floating-point values are summed in float64.
 //
 // [Average]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.average
 func Average[Source constraints.Integer | constraints.Float](source iter.Seq[Source]) (float64, error) {
@@ -74,9 +77,31 @@ func AverageSel[Source any, Result constraints.Integer | constraints.Float](sour
 	if selector == nil {
 		return 0, errorhelper.CallerError(ErrNilSelector)
 	}
-	sum, count := sumPrim(source, selector)
+	switch reflect.TypeFor[Result]().Kind() {
+	case reflect.Float32, reflect.Float64:
+		sum, count := sumPrim(source, func(s Source) float64 { return float64(selector(s)) })
+		if count == 0 {
+			return 0, errorhelper.CallerError(ErrEmptySource)
+		}
+		return sum / float64(count), nil
+	}
+
+	// Keep the integer sum exact even when it exceeds the selector's type.
+	var sum, term big.Int
+	var count uint64
+	for s := range source {
+		value := selector(s)
+		if value < 0 {
+			term.SetInt64(int64(value))
+		} else {
+			term.SetUint64(uint64(value))
+		}
+		sum.Add(&sum, &term)
+		count++
+	}
 	if count == 0 {
 		return 0, errorhelper.CallerError(ErrEmptySource)
 	}
-	return (float64(sum) / float64(count)), nil
+	mean, _ := new(big.Rat).SetFrac(&sum, term.SetUint64(count)).Float64()
+	return mean, nil
 }

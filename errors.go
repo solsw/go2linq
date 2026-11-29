@@ -20,5 +20,6 @@ var (
 	ErrNilSelector      = errors.New("nil selector")
 	ErrNilSource        = errors.New("nil source")
 	ErrNoMatch          = errors.New("no match")
+	ErrRangeOverflow    = errors.New("range exceeds maximum int")
 	ErrSizeOutOfRange   = errors.New("size out of range")
 )

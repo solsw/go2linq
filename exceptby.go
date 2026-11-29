@@ -48,12 +48,11 @@ func ExceptByEq[Source, Key any](first iter.Seq[Source], second iter.Seq[Key],
 		return nil, errorhelper.CallerError(ErrNilEqual)
 	}
 	return func(yield func(Source) bool) {
-			distinct1, _ := DistinctByEq(first, keySelector, keyEqual)
+			distinct1 := distinctKeysEq(first, keySelector, keyEqual)
 			var once sync.Once
 			var distinct2 []Key
-			for s := range distinct1 {
+			for s, k := range distinct1 {
 				once.Do(func() { deq2, _ := DistinctEq(second, keyEqual); distinct2 = slices.Collect(deq2) })
-				k := keySelector(s)
 				if !elInElelEq(k, distinct2, keyEqual) {
 					if !yield(s) {
 						return
@@ -82,16 +81,15 @@ func ExceptByCmp[Source, Key any](first iter.Seq[Source], second iter.Seq[Key],
 		return nil, errorhelper.CallerError(ErrNilCompare)
 	}
 	return func(yield func(Source) bool) {
-			distinct1, _ := DistinctByCmp(first, keySelector, compare)
+			distinct1 := distinctKeysCmp(first, keySelector, compare)
 			var once2 sync.Once
 			var distinct2 []Key
-			for s := range distinct1 {
+			for s, k := range distinct1 {
 				once2.Do(func() {
 					deq2, _ := DistinctCmp(second, compare)
 					distinct2 = slices.Collect(deq2)
 					sort.Slice(distinct2, func(i, j int) bool { return compare(distinct2[i], distinct2[j]) < 0 })
 				})
-				k := keySelector(s)
 				if !elInElelCmp(k, distinct2, compare) {
 					if !yield(s) {
 						return

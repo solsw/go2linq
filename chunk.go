@@ -17,23 +17,18 @@ func Chunk[Source any](source iter.Seq[Source], size int) (iter.Seq[[]Source], e
 		return nil, errorhelper.CallerError(ErrSizeOutOfRange)
 	}
 	return func(yield func([]Source) bool) {
-			next, stop := iter.Pull(source)
-			defer stop()
-			for {
-				ss := make([]Source, 0, size)
-				for range size {
-					s, ok := next()
-					if !ok {
-						break
+			var chunk []Source
+			for s := range source {
+				chunk = append(chunk, s)
+				if len(chunk) == size {
+					if !yield(chunk) {
+						return
 					}
-					ss = append(ss, s)
+					chunk = nil
 				}
-				if len(ss) == 0 {
-					return
-				}
-				if !yield(ss) {
-					return
-				}
+			}
+			if len(chunk) > 0 {
+				yield(chunk)
 			}
 		},
 		nil

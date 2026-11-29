@@ -4,6 +4,28 @@ import (
 	"sort"
 )
 
+// tailBuffer holds the last limit values. When full, oldest indexes the next eviction.
+type tailBuffer[T any] struct {
+	values []T
+	limit  int
+	oldest int
+}
+
+func (b *tailBuffer[T]) push(value T) (T, bool) {
+	if len(b.values) < b.limit {
+		b.values = append(b.values, value)
+		var zero T
+		return zero, false
+	}
+	evicted := b.values[b.oldest]
+	b.values[b.oldest] = value
+	b.oldest++
+	if b.oldest == b.limit {
+		b.oldest = 0
+	}
+	return evicted, true
+}
+
 // elInElelEq determines (using 'equal') whether 'ee' contains 'el'
 func elInElelEq[T any](el T, ee []T, equal func(T, T) bool) bool {
 	for _, e := range ee {

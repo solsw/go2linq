@@ -68,28 +68,36 @@ go get github.com/solsw/go2linq/v4
 import "github.com/solsw/go2linq/v4"
 ```
 
-Requires **Go 1.26** or later (for iterator support).
+The v4 module requires **Go 1.27** or later.
 
 ## Design
 
-### Every operator returns an error
+### Argument and result errors
 
-Each operator returns `(result, error)` rather than panicking. The error is
-non-`nil` when an argument is invalid — a `nil` source, or a `nil`
-predicate/selector/comparison function — and for operators that can fail at
-evaluation time (e.g. `Single` on a sequence with more than one element, or
-`ElementAt` with an out-of-range index). All error values are exported from the
-package (see [Errors](#errors)), so they can be matched with `errors.Is`.
+Most operators return `(result, error)` and validate their arguments when called.
+For example, `SequenceEqual` and `SequenceEqualEq` return `ErrNilSource` for a
+nil input sequence. With two valid sequences, a nil comparer passed to
+`SequenceEqualEq` returns `ErrNilEqual`. Match these errors with `errors.Is`.
+
+Some errors depend on the elements. For example, `Single` returns
+`ErrMultipleElements` when it reads a second value. A deferred `Cast` uses a Go
+type assertion and panics during iteration if an element has an incompatible type.
 
 ### Deferred vs. immediate execution
 
-Following LINQ semantics, operators fall into two groups:
+Deferred operators read their source when you iterate. Reusing a query over a
+repeatable source runs it again and can reflect changes made between iterations.
 
-- **Deferred** operators (`Where`, `Select`, `Concat`, `OrderBy`, …) return a
-  new `iter.Seq[T]` and do no work until the result is ranged over. They can be
-  chained freely; nothing is materialized until you iterate.
-- **Immediate** operators (`Count`, `First`, `Aggregate`, `ToMap`,
-  `SequenceEqual`, …) consume the source and return a final value right away.
+| Operators | When results become available |
+|-----------|-------------------------------|
+| `Where`, `Select`, `Concat` | Yield as qualifying elements become available. Breaking the loop stops the upstream iteration. |
+| `SkipLast(source, n)` | For positive `n`, buffers up to `n` elements and yields the first on read `n + 1`. This also works on infinite sources. |
+| `TakeLast(source, n)` | For positive `n`, retains up to the last `n` elements and yields them in source order once the source ends. |
+| `OrderBy`, `OrderByKey`, `GroupBy`, `CountBy`, `AggregateBy` and their variants | Read the entire source before yielding the first result on each iteration. |
+
+Immediate operators such as `Count`, `First`, `Aggregate`, `SequenceEqual`,
+`ToMap`, and `ToLookup` read input during the call. `First` can return as soon
+as it reads one element.
 
 ### Naming conventions
 
@@ -108,8 +116,10 @@ extra argument the variant takes:
 | `Ls`    | takes a "less" function `func(T, T) bool`                            | `OrderByLs`, `MaxLs`          |
 | `Def`   | takes an explicit default value                                     | `DefaultIfEmptyDef`           |
 
-Operators without an `Eq`/`Cmp`/`Ls` suffix use Go's built-in comparison
-(`comparable` / `cmp.Ordered`) where one is required.
+Equality-based operators such as `Distinct`, `Contains`, `SequenceEqual`, and
+`GroupBy` use `reflect.DeepEqual` by default, so elements or keys can be slices.
+The default ordering operators use `cmp.Less` on ordered types.
+`ToMap` and `ToMapSel` use Go map-key equality and require comparable keys.
 
 ## Operators
 
@@ -123,6 +133,10 @@ Operators without an `Eq`/`Cmp`/`Ls` suffix use Go's built-in comparison
 ### Partitioning
 `Skip`, `SkipLast`, `SkipWhile`, `SkipWhileIdx`,
 `Take`, `TakeLast`, `TakeWhile`, `TakeWhileIdx`, `Chunk`
+
+`Chunk(source, size)` grows each chunk as elements arrive. It yields a final
+partial chunk if needed. For example, a size of 100 on a three-element source
+produces one slice containing those three elements.
 
 ### Concatenation
 `Concat`, `ConcatMany`, `Append`, `Prepend`
@@ -145,6 +159,11 @@ Operators without an `Eq`/`Cmp`/`Ls` suffix use Go's built-in comparison
 `Intersect`, `IntersectCmp`, `IntersectEq`, `IntersectBy`, `IntersectByCmp`, `IntersectByEq`,
 `Union`, `UnionCmp`, `UnionEq`, `UnionBy`, `UnionByCmp`, `UnionByEq`
 
+`IntersectBy` and `ExceptBy` take elements from the first sequence and keys
+from the second. Each calls the key selector once per element it reads from
+the first sequence and yields at most one element per key, in first-sequence
+order. The same rules apply to the `Eq` and `Cmp` variants.
+
 ### Aggregation
 `Aggregate`, `AggregateSeed`, `AggregateSeedSel`,
 `AggregateBy`, `AggregateByEq`, `AggregateBySel`, `AggregateBySelEq`,
@@ -152,6 +171,11 @@ Operators without an `Eq`/`Cmp`/`Ls` suffix use Go's built-in comparison
 `Count`, `CountPred`, `CountBy`, `CountByEq`,
 `Max`, `MaxLs`, `MaxSel`, `MaxSelLs`, `MaxBySel`, `MaxBySelLs`,
 `Min`, `MinLs`, `MinSel`, `MinSelLs`, `MinBySel`, `MinBySelLs`
+
+`Average` and `AverageSel` return a `float64`. For integer inputs or integer
+selector results, they compute the mean exactly and round only the final
+result. Two `int8` values of 100 therefore average to 100. For floating-point
+values, both operators sum in `float64`. An empty source returns `ErrEmptySource`.
 
 ### Quantifiers
 `All`, `Any`, `AnyPred`, `Contains`, `ContainsEq`, `SequenceEqual`, `SequenceEqualEq`
@@ -171,6 +195,11 @@ Operators without an `Eq`/`Cmp`/`Ls` suffix use Go's built-in comparison
 `ToLookup`, `ToLookupEq`, `ToLookupSel`, `ToLookupSelEq`,
 `Index`, `ApplyResultSelector`
 
+`Lookup.EqualTo` compares groups in insertion order. The two lookups must have
+the same number of groups, both key comparers must agree on each corresponding
+pair of keys, and each group's values must be deeply equal in order.
+A nil `Lookup.KeyEqual` uses `reflect.DeepEqual`.
+
 ### Helpers
 `Identity` — selector that returns its argument unchanged.
 
@@ -179,8 +208,7 @@ For full signatures and per-operator documentation, see the
 
 ## Errors
 
-All errors returned by the package are exported and can be tested with
-`errors.Is`:
+Use `errors.Is` to match these exported errors.
 
 | Error                 | Meaning                                                    |
 |-----------------------|------------------------------------------------------------|
@@ -197,7 +225,8 @@ All errors returned by the package are exported and can be tested with
 | `ErrMultipleMatch`    | `SinglePred` matched more than one element                 |
 | `ErrNoMatch`          | a predicate matched no element                             |
 | `ErrIndexOutOfRange`  | the requested index is out of range                        |
-| `ErrNegativeCount`    | a negative count was supplied                              |
+| `ErrNegativeCount`    | `Range` or `Repeat` received a negative count                |
+| `ErrRangeOverflow`    | the last value requested from `Range` exceeds `math.MaxInt` |
 | `ErrSizeOutOfRange`   | a size argument (e.g. `Chunk`) is out of range             |
 | `ErrDuplicateKeys`    | `ToMap` encountered duplicate keys                         |
 

@@ -13,13 +13,20 @@ import (
 // [Lookup]: https://learn.microsoft.com/dotnet/api/system.linq.Lookup-2
 type Lookup[Key, Element any] struct {
 	groupings []Grouping[Key, Element]
-	// KeyEqual is an equaler for groupings' keys.
+	// KeyEqual compares grouping keys. A nil comparer uses [reflect.DeepEqual].
 	KeyEqual func(Key, Key) bool
+}
+
+func (lk *Lookup[Key, Element]) keysEqual(a, b Key) bool {
+	if lk.KeyEqual == nil {
+		return reflect.DeepEqual(a, b)
+	}
+	return lk.KeyEqual(a, b)
 }
 
 func (lk *Lookup[Key, Element]) keyIndex(key Key) int {
 	return slices.IndexFunc(lk.groupings,
-		func(g Grouping[Key, Element]) bool { return lk.KeyEqual(g.key, key) })
+		func(g Grouping[Key, Element]) bool { return lk.keysEqual(g.key, key) })
 }
 
 // Add adds element 'el' with specified 'key' to 'lk'
@@ -64,15 +71,14 @@ func (lk *Lookup[Key, Element]) Item(key Key) iter.Seq[Element] {
 }
 
 // EqualTo determines whether the current Lookup is equal to a specified Lookup.
-// Keys equality comparers do not participate in equality verification,
-// since non-nil funcs are always not deeply equal.
+// Corresponding groups must have deeply equal values and keys that match under both comparers.
 func (lk *Lookup[Key, Element]) EqualTo(lk2 *Lookup[Key, Element]) bool {
 	if lk.Count() != lk2.Count() {
 		return false
 	}
 	for i, g := range lk.groupings {
 		g2 := lk2.groupings[i]
-		if !lk.KeyEqual(g.key, g2.key) || !reflect.DeepEqual(g.values, g2.values) {
+		if !lk.keysEqual(g.key, g2.key) || !lk2.keysEqual(g2.key, g.key) || !reflect.DeepEqual(g.values, g2.values) {
 			return false
 		}
 	}

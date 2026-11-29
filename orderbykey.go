@@ -3,7 +3,6 @@ package go2linq
 import (
 	"cmp"
 	"iter"
-	"slices"
 	"sort"
 
 	"github.com/solsw/errorhelper"
@@ -11,22 +10,24 @@ import (
 
 func orderByKeyLsPrim[Source, Key any](source iter.Seq[Source],
 	keySelector func(Source) Key, less func(Key, Key) bool) iter.Seq[Source] {
-	type sk struct {
-		s Source
-		k Key
+	type entry struct {
+		value Source
+		key   Key
 	}
-	var sksk []sk
-	for s := range source {
-		sksk = append(sksk, sk{s: s, k: keySelector(s)})
+	return func(yield func(Source) bool) {
+		var entries []entry
+		for s := range source {
+			entries = append(entries, entry{s, keySelector(s)})
+		}
+		sort.SliceStable(entries, func(i, j int) bool {
+			return less(entries[i].key, entries[j].key)
+		})
+		for _, e := range entries {
+			if !yield(e.value) {
+				return
+			}
+		}
 	}
-	sort.SliceStable(sksk, func(i, j int) bool {
-		return less(sksk[i].k, sksk[j].k)
-	})
-	ss := make([]Source, len(sksk))
-	for i := range len(sksk) {
-		ss[i] = sksk[i].s
-	}
-	return slices.Values(ss)
 }
 
 // [OrderByKey] sorts the elements of a sequence in ascending order according to a key.

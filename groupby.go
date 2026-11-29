@@ -9,7 +9,7 @@ import (
 )
 
 // [GroupBy] groups the elements of a sequence according to a specified key selector function.
-// The keys are compared using [reflect.DeepEqual]. 'source' is enumerated immediately.
+// The keys are compared using [reflect.DeepEqual]. Each iteration enumerates 'source' before yielding results.
 //
 // [GroupBy]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupBy[Source, Key any](source iter.Seq[Source], keySelector func(Source) Key) (iter.Seq[Grouping[Key, Source]], error) {
@@ -24,7 +24,7 @@ func GroupBy[Source, Key any](source iter.Seq[Source], keySelector func(Source) 
 }
 
 // [GroupByEq] groups the elements of a sequence according to a specified key
-// selector function and compares the keys using 'keyEqual'. 'source' is enumerated immediately.
+// selector function and compares the keys using 'keyEqual'. Each iteration enumerates 'source' before yielding results.
 //
 // [GroupByEq]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupByEq[Source, Key any](source iter.Seq[Source], keySelector func(Source) Key,
@@ -44,7 +44,7 @@ func GroupByEq[Source, Key any](source iter.Seq[Source], keySelector func(Source
 
 // [GroupBySel] groups the elements of a sequence according to a specified key selector function
 // and projects the elements for each group using a specified function.
-// The keys are compared using [reflect.DeepEqual]. 'source' is enumerated immediately.
+// The keys are compared using [reflect.DeepEqual]. Each iteration enumerates 'source' before yielding results.
 //
 // [GroupBySel]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupBySel[Source, Key, Element any](source iter.Seq[Source], keySelector func(Source) Key,
@@ -61,7 +61,7 @@ func GroupBySel[Source, Key, Element any](source iter.Seq[Source], keySelector f
 
 // [GroupBySelEq] groups the elements of a sequence according to a key selector function.
 // The keys are compared using 'keyEqual' and each group's elements are projected using a specified function.
-// 'source' is enumerated immediately.
+// Each iteration enumerates 'source' before yielding results.
 //
 // [GroupBySelEq]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupBySelEq[Source, Key, Element any](source iter.Seq[Source], keySelector func(Source) Key,
@@ -75,13 +75,15 @@ func GroupBySelEq[Source, Key, Element any](source iter.Seq[Source], keySelector
 	if keyEqual == nil {
 		return nil, errorhelper.CallerError(ErrNilEqual)
 	}
-	lk, _ := ToLookupSelEq(source, keySelector, elementSelector, keyEqual)
-	return slices.Values(lk.groupings), nil
+	return func(yield func(Grouping[Key, Element]) bool) {
+		lk, _ := ToLookupSelEq(source, keySelector, elementSelector, keyEqual)
+		slices.Values(lk.groupings)(yield)
+	}, nil
 }
 
 // [GroupByRes] groups the elements of a sequence according to a specified key selector function
 // and creates a result value from each group and its key.
-// The keys are compared using [reflect.DeepEqual]. 'source' is enumerated immediately.
+// The keys are compared using [reflect.DeepEqual]. Each iteration enumerates 'source' before yielding results.
 //
 // [GroupByRes]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupByRes[Source, Key, Result any](source iter.Seq[Source], keySelector func(Source) Key,
@@ -98,7 +100,7 @@ func GroupByRes[Source, Key, Result any](source iter.Seq[Source], keySelector fu
 
 // [GroupByResEq] groups the elements of a sequence according to a specified key selector function
 // and creates a result value from each group and its key.
-// The keys are compared using 'keyEqual'. 'source' is enumerated immediately.
+// The keys are compared using 'keyEqual'. Each iteration enumerates 'source' before yielding results.
 //
 // [GroupByResEq]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupByResEq[Source, Key, Result any](source iter.Seq[Source], keySelector func(Source) Key,
@@ -119,7 +121,7 @@ func GroupByResEq[Source, Key, Result any](source iter.Seq[Source], keySelector 
 // [GroupBySelRes] groups the elements of a sequence according to a specified
 // key selector function and creates a result value from each group and its key.
 // The elements of each group are projected using a specified function.
-// Key values are compared using [reflect.DeepEqual]. 'source' is enumerated immediately.
+// Key values are compared using [reflect.DeepEqual]. Each iteration enumerates 'source' before yielding results.
 //
 // [GroupBySelRes]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupBySelRes[Source, Key, Element, Result any](source iter.Seq[Source], keySelector func(Source) Key,
@@ -137,7 +139,7 @@ func GroupBySelRes[Source, Key, Element, Result any](source iter.Seq[Source], ke
 // [GroupBySelResEq] groups the elements of a sequence according to a specified key selector function
 // and creates a result value from each group and its key.
 // Key values are compared using 'keyEqual' and the elements of each group are projected using a specified function.
-// 'source' is enumerated immediately.
+// Each iteration enumerates 'source' before yielding results.
 //
 // [GroupBySelResEq]: https://learn.microsoft.com/dotnet/api/system.linq.enumerable.groupby
 func GroupBySelResEq[Source, Key, Element, Result any](source iter.Seq[Source], keySelector func(Source) Key,

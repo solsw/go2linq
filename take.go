@@ -2,7 +2,6 @@ package go2linq
 
 import (
 	"iter"
-	"slices"
 
 	"github.com/solsw/errorhelper"
 )
@@ -42,11 +41,22 @@ func TakeLast[Source any](source iter.Seq[Source], count int) (iter.Seq[Source],
 	if count <= 0 {
 		return Empty[Source](), nil
 	}
-	sl := slices.Collect(source)
-	if count > len(sl) {
-		count = len(sl)
-	}
-	return slices.Values(sl[len(sl)-count:]), nil
+	return func(yield func(Source) bool) {
+		tail := tailBuffer[Source]{limit: count}
+		for s := range source {
+			tail.push(s)
+		}
+		for _, s := range tail.values[tail.oldest:] {
+			if !yield(s) {
+				return
+			}
+		}
+		for _, s := range tail.values[:tail.oldest] {
+			if !yield(s) {
+				return
+			}
+		}
+	}, nil
 }
 
 // [TakeWhile] returns elements from a sequence as long as a specified condition is true.

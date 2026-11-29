@@ -31,15 +31,15 @@ func seqIntersectByEq[Source, Key any](first iter.Seq[Source], second iter.Seq[K
 	keySelector func(Source) Key,
 	keyEqual func(Key, Key) bool, keyCompare func(Key, Key) int) func(func(Source) bool) {
 	return func(yield func(Source) bool) {
-		var d1 iter.Seq[Source]
+		var d1 iter.Seq2[Source, Key]
 		if keyCompare == nil {
-			d1, _ = DistinctByEq(first, keySelector, keyEqual)
+			d1 = distinctKeysEq(first, keySelector, keyEqual)
 		} else {
-			d1, _ = DistinctByCmp(first, keySelector, keyCompare)
+			d1 = distinctKeysCmp(first, keySelector, keyCompare)
 		}
 		var once sync.Once
 		var sl2 []Key
-		for s := range d1 {
+		for s, k := range d1 {
 			once.Do(func() {
 				if keyCompare == nil {
 					d2, _ := DistinctEq(second, keyEqual)
@@ -50,7 +50,6 @@ func seqIntersectByEq[Source, Key any](first iter.Seq[Source], second iter.Seq[K
 					sort.Slice(sl2, func(i, j int) bool { return keyCompare(sl2[i], sl2[j]) < 0 })
 				}
 			})
-			k := keySelector(s)
 			if keyCompare == nil {
 				if elInElelEq(k, sl2, keyEqual) {
 					if !yield(s) {
